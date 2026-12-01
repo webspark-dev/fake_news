@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TruthLens AI — Fake News Detector</title>
+  <script>
+    (function () {
+      var t = localStorage.getItem('tl_theme');
+      if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    })();
+  </script>
+  <style>
+    :root {
+      --blue: #2563eb;
+      --blue-dark: #1d4ed8;
+      --navy: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --bg: #f1f5f9;
+      --green: #16a34a;
+      --green-bg: #dcfce7;
+      --red: #dc2626;
+      --red-bg: #fee2e2;
+      --amber: #d97706;
+      --amber-bg: #fef3c7;
+      --bar-bg: #e2e8f0;
+      --hl-fake-bg: rgba(220, 38, 38, 0.14);
+      --hl-real-bg: rgba(22, 163, 74, 0.14);
+    }
+    [data-theme="dark"] {
+      --blue: #3b82f6;
+      --blue-dark: #2563eb;
+      --navy: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #334155;
+      --surface: #1e293b;
+      --surface-alt: #0f172a;
+      --bg: #0b1120;
+      --green: #4ade80;
+      --green-bg: rgba(34, 197, 94, 0.16);
+      --red: #f87171;
+      --red-bg: rgba(239, 68, 68, 0.16);
+      --amber: #fbbf24;
+      --amber-bg: rgba(245, 158, 11, 0.16);
+      --bar-bg: #334155;
+      --hl-fake-bg: rgba(248, 113, 113, 0.24);
+      --hl-real-bg: rgba(74, 222, 128, 0.22);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--navy);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    nav {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 13px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: var(--navy);
+      font-weight: 800;
+      font-size: 19px;
+      letter-spacing: -0.02em;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--blue);
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.2);
+    }
+    .nav-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .nav-links { display: flex; gap: 6px; flex-wrap: wrap; }
+    .nav-links a {
+      padding: 7px 14px;
+      border-radius: 8px;
+      color: var(--muted);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-links a:hover { background: var(--surface-alt); color: var(--navy); }
+    .nav-links a.active { background: rgba(37, 99, 235, 0.12); color: var(--blue); }
+    .theme-btn {
+      background: var(--surface-alt);
+      color: var(--navy);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 1040px;
+      margin: 26px auto;
+      padding: 0 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    .kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    textarea, input[type="text"], input[type="search"] {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--navy);
+      border-radius: 10px;
+      font: inherit;
+      font-size: 15px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      resize: vertical;
+    }
+    textarea:focus, input:focus {
+      outline: none;
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+    }
+    .btn {
+      background: var(--blue);
+      color: #fff;
+      border: 0;
+      padding: 9px 17px;
+      border-radius: 9px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    .btn:hover { background: var(--blue-dark); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.g { background: var(--surface-alt); color: var(--navy); border: 1px solid var(--border); }
+    .btn.g:hover { opacity: 0.85; }
+    .btn.danger { background: var(--red-bg); color: var(--red); border: 1px solid var(--red); }
+    .badge {
+      display: inline-block;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 18px;
+      border: 2px solid;
+      letter-spacing: 0.02em;
+    }
+    .REAL { color: var(--green); background: var(--green-bg); border-color: var(--green); }
+    .FAKE { color: var(--red); background: var(--red-bg); border-color: var(--red); }
+    .UNCERTAIN { color: var(--amber); background: var(--amber-bg); border-color: var(--amber); }
+    .bar { background: var(--bar-bg); border-radius: 999px; height: 10px; overflow: hidden; }
+    .bar i { display: block; height: 100%; border-radius: 999px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 14px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .stat b { font-size: 28px; display: block; margin-top: 6px; letter-spacing: -0.02em; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 14px; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .err { color: var(--red); font-weight: 600; background: var(--red-bg); padding: 10px 14px; border-radius: 8px; }
+    .hl-fake { background: var(--hl-fake-bg); color: var(--red); padding: 1px 4px; border-radius: 4px; font-weight: 600; }
+    .hl-real { background: var(--hl-real-bg); color: var(--green); padding: 1px 4px; border-radius: 4px; font-weight: 600; }
+    a { color: var(--blue); }
+    footer {
+      text-align: center;
+      padding: 18px 20px;
+      font-size: 12px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav>
+      <a class="brand" href="/"><span class="brand-dot"></span>TruthLens AI</a>
+      <div class="nav-right">
+        <div class="nav-links">
+          <a href="/" class="{{ 'active' if request.path in ['/', '/predict'] else '' }}">Analyze</a>
+          <a href="/dashboard" class="{{ 'active' if request.path == '/dashboard' else '' }}">Dashboard</a>
+          <a href="/history" class="{{ 'active' if request.path.startswith('/history') else '' }}">History</a>
+        </div>
+        <button class="theme-btn" id="themeToggle" type="button" onclick="toggleTheme()">Theme</button>
+      </div>
+    </nav>
+  </header>
+  <main>{% block body %}{% endblock %}</main>
+  <footer>TruthLens AI &middot; Python + Scikit-learn (TF-IDF &amp; Logistic Regression) + Flask &middot; Detects linguistic patterns, not live fact-checking.</footer>
+  <script>
+    function syncThemeBtn() {
+      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.getElementById('themeToggle').textContent = dark ? 'Light' : 'Dark';
+    }
+    function toggleTheme() {
+      var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (isDark) {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('tl_theme', 'light');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        localStorage.setItem('tl_theme', 'dark');
+      }
+      syncThemeBtn();
+    }
+    syncThemeBtn();
+  </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.py[cod]
+history.db
+data/*.csv
+.DS_Store
+Thumbs.db
