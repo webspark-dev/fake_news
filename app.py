@@ -3,6 +3,7 @@ import io
 import os
 import re
 import sqlite3
+import tempfile
 from contextlib import closing
 
 import joblib
@@ -11,9 +12,10 @@ from flask import Flask, Response, jsonify, redirect, render_template, request, 
 
 from utils import clean, text_stats
 
-app = Flask(__name__)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+app = Flask(__name__, template_folder=os.path.join(BASE_DIR, "templates"))
 
-MODEL_PATH = "models/model.pkl"
+MODEL_PATH = os.path.join(BASE_DIR, "models", "model.pkl")
 if not os.path.exists(MODEL_PATH):
     raise FileNotFoundError(
         f"Trained model not found at '{MODEL_PATH}'. Run 'python train.py' first."
@@ -21,7 +23,11 @@ if not os.path.exists(MODEL_PATH):
 
 M = joblib.load(MODEL_PATH)
 model, vec = M["model"], M["vec"]
-DB = "history.db"
+DB = (
+    os.path.join(tempfile.gettempdir(), "history.db")
+    if os.environ.get("VERCEL")
+    else os.path.join(BASE_DIR, "history.db")
+)
 
 
 def db():

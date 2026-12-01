@@ -1,14 +1,20 @@
 # Fake News Detection System (TruthLens AI)
-Python + NLP (TF-IDF) + Scikit-learn + Flask
 
-## Run
+Python + NLP (Sublinear TF-IDF + Logistic Regression) + Flask
+
+## Run Locally
     pip install -r requirements.txt
-    python train.py      # trains and saves models/model.pkl
     python app.py        # open http://127.0.0.1:5000
 
-## Use the real dataset (recommended)
-Download "Fake and Real News Dataset" (ISOT) from Kaggle, put Fake.csv and True.csv inside data/, then run train.py again.
-Without them, train.py uses a tiny demo set so the app still runs (results will not be accurate).
+## Retrain the Model (optional)
+Download the ISOT "Fake and Real News Dataset" (`Fake.csv` and `True.csv`) into `data/`, then:
+    pip install -r requirements-train.txt
+    python train.py      # trains and saves models/model.pkl
+
+## Deploy on Vercel
+- `vercel.json` routes traffic to `app.py` (`app` WSGI object).
+- When `VERCEL` is set, SQLite writes to `/tmp/history.db` (ephemeral across cold starts).
+- `requirements.txt` contains runtime-only packages (`flask`, `scikit-learn`, `joblib`).
 
 ## Pages
-/ Analyze | /dashboard Charts + metrics | /history Past results | /export CSV
+`/` Analyze | `/dashboard` Charts + metrics | `/history` Search & filter | `/export` CSV | `POST /api/predict` JSON API
