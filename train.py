@@ -1,4 +1,4 @@
-"""Train the model. Put Fake.csv and True.csv (Kaggle ISOT) in data/ for the real dataset."""
+"""Train the model from the bundled ISOT CSV files or an Excel export in data/."""
 import os
 import joblib
 import pandas as pd
@@ -44,6 +44,25 @@ def load():
         df = pd.concat([f, r]).sample(frac=1, random_state=42)
         df["content"] = df["title"].fillna("") + " " + df["text"].fillna("")
         return df[["content", "label"]], "ISOT Fake & Real News"
+
+    excel_path = "data/news.csv.xlsx"
+    if os.path.exists(excel_path):
+        # The supplied workbook combines the ISOT datasets.  Its explicit
+        # true/false column is partially blank for fake-news rows, so use the
+        # original ISOT subject groups as a safe fallback for those rows.
+        df = pd.read_excel(excel_path, usecols=lambda c: c in {"title", "text", "subject", "ture/false"})
+        required = {"title", "text", "subject"}
+        if not required.issubset(df.columns):
+            raise ValueError(f"{excel_path} must contain title, text, and subject columns.")
+
+        explicit = df.get("ture/false", pd.Series(index=df.index, dtype="object"))
+        label = explicit.map({True: 1, False: 0})
+        label = label.fillna(df["subject"].isin({"politicsNews", "worldnews"}).astype(int))
+        df["label"] = label.astype(int)
+        df["content"] = df["title"].fillna("").astype(str) + " " + df["text"].fillna("").astype(str)
+        df = df[df["content"].str.strip().ne("")]
+        return df[["content", "label"]].sample(frac=1, random_state=42), "ISOT Fake & Real News (Excel)"
+
     print("!! data/Fake.csv + data/True.csv not found -> using tiny DEMO data (not accurate)")
     return pd.DataFrame({"content": FAKE + REAL, "label": [0] * len(FAKE) + [1] * len(REAL)}), "Demo"
 

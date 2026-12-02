@@ -7,7 +7,7 @@ Python + NLP (Sublinear TF-IDF + Logistic Regression) + Flask
     python app.py        # open http://127.0.0.1:5000
 
 ## Retrain the Model (optional)
-Download the ISOT "Fake and Real News Dataset" (`Fake.csv` and `True.csv`) into `data/`, then:
+Download the ISOT "Fake and Real News Dataset" (`Fake.csv` and `True.csv`) into `data/`, or add the supplied `news.csv.xlsx` Excel export, then:
     pip install -r requirements-train.txt
     python train.py      # trains and saves models/model.pkl
 

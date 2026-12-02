@@ -5,3 +5,6 @@ history.db
 data/*.csv
 .DS_Store
 Thumbs.db
+
+.vercel
+.env*
