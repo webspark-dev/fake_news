@@ -193,6 +193,36 @@ def clear_history() -> None:
             c.execute("DELETE FROM h")
 
 
+def get_top_model_terms(bundle: dict[str, Any], n: int = 8) -> list[dict[str, Any]]:
+    """Return top global fake-leaning and real-leaning terms from LogisticRegression."""
+    coefs = bundle["model"].coef_[0]
+    names = bundle["vec"].get_feature_names_out()
+    ranked = sorted(((str(names[i]), float(coefs[i])) for i in range(len(coefs))), key=lambda x: x[1])
+    fake_top = [{"term": t, "weight": round(w, 3), "class": "FAKE"} for t, w in ranked[:n]]
+    real_top = [{"term": t, "weight": round(w, 3), "class": "REAL"} for t, w in ranked[-n:]]
+    return fake_top + real_top
+
+
+def compute_confusion_metrics(cm: list[list[int]]) -> list[dict[str, Any]]:
+    """Compute Precision, Recall, and F1 (%) for FAKE and REAL from a 2x2 confusion matrix."""
+    tn, fp = cm[0]
+    fn, tp = cm[1]
+    rows = []
+    for label, tp_c, fp_c, fn_c in (("FAKE", tn, fn, fp), ("REAL", tp, fp, fn)):
+        prec = tp_c / max(tp_c + fp_c, 1) * 100
+        rec = tp_c / max(tp_c + fn_c, 1) * 100
+        f1 = (2 * prec * rec / max(prec + rec, 1e-9)) if (prec + rec) > 0 else 0.0
+        rows.append(
+            {
+                "class": label,
+                "precision": round(prec, 1),
+                "recall": round(rec, 1),
+                "f1": round(f1, 1),
+            }
+        )
+    return rows
+
+
 def fetch_dashboard_stats() -> dict[str, Any]:
     with closing(_db()) as c:
         total = int(c.execute("SELECT COUNT(*) FROM h").fetchone()[0])
@@ -208,9 +238,37 @@ def fetch_dashboard_stats() -> dict[str, Any]:
                 "GROUP BY d, label ORDER BY d DESC LIMIT 21"
             ).fetchall()
         ]
+        all_confs = [
+            float(r["conf"])
+            for r in c.execute("SELECT conf FROM h").fetchall()
+        ]
+        recent_rows = [
+            dict(r)
+            for r in c.execute(
+                "SELECT id, label, conf FROM h ORDER BY id DESC LIMIT 30"
+            ).fetchall()
+        ]
+    bins = {"<60%": 0, "60–69%": 0, "70–79%": 0, "80–89%": 0, "90–100%": 0}
+    for v in all_confs:
+        if v < 60:
+            bins["<60%"] += 1
+        elif v < 70:
+            bins["60–69%"] += 1
+        elif v < 80:
+            bins["70–79%"] += 1
+        elif v < 90:
+            bins["80–89%"] += 1
+        else:
+            bins["90–100%"] += 1
+    recent_rows.reverse()
     return {
         "total": total,
         "avg_conf": float(avg_conf_row or 0.0),
         "counts": counts,
         "days": days,
+        "conf_bins": [{"bucket": k, "count": v} for k, v in bins.items()],
+        "recent_trend": [
+            {"check": f"#{r['id']}", "conf": float(r["conf"]), "label": r["label"]}
+            for r in recent_rows
+        ],
     }

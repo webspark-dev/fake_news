@@ -1,14 +1,16 @@
-"""Dashboard page — aggregate prediction counts, charts, and model metrics."""
+"""Dashboard page — live prediction analytics and trained model evaluation charts."""
 from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
 
-from core import fetch_dashboard_stats
+from core import compute_confusion_metrics, fetch_dashboard_stats, get_top_model_terms
 from st_helpers import get_model_bundle
 
 st.title("Model and prediction dashboard", anchor=False)
-st.caption("Live history statistics paired with test-set evaluation metrics from the trained classifier.")
+st.caption(
+    "Live history analytics paired with global feature weights and test-set evaluation metrics."
+)
 
 bundle = get_model_bundle()
 stats = fetch_dashboard_stats()
@@ -27,8 +29,9 @@ with st.grid(5, gap="small"):
     st.metric("Avg confidence", f"{stats['avg_conf']}%", border=True, height="stretch")
     st.metric("Test accuracy", f"{acc}%", border=True, height="stretch")
 
-left_col, right_col = st.columns(2)
-with left_col:
+# Row 1: Daily activity + Verdict distribution
+row1_left, row1_right = st.columns(2)
+with row1_left:
     with st.container(border=True):
         st.subheader("Predictions per day", anchor=False)
         days = stats["days"]
@@ -73,7 +76,7 @@ with left_col:
                         },
                     ],
                 },
-                height=300,
+                height=290,
                 alt="Daily counts of real, fake, and uncertain predictions",
             )
         else:
@@ -82,7 +85,7 @@ with left_col:
                 icon=":material/info:",
             )
 
-with right_col:
+with row1_right:
     with st.container(border=True):
         st.subheader("Verdict distribution", anchor=False)
         dist_df = pd.DataFrame(
@@ -108,7 +111,7 @@ with right_col:
                         }
                     ],
                 },
-                height=300,
+                height=290,
                 alt="Share of real, fake, and uncertain predictions checked so far",
             )
         else:
@@ -117,19 +120,194 @@ with right_col:
                 icon=":material/info:",
             )
 
-with st.container(border=True):
-    st.subheader(f"Confusion matrix ({dataset_name} test split · {test_total} articles)", anchor=False)
-    st.caption(f"FAKE F1 score: {f1_fake}% · REAL F1 score: {f1_real}%")
-    cm_df = pd.DataFrame(
-        {
-            "Actual \\ Predicted": ["**Actual FAKE**", "**Actual REAL**"],
-            "Predicted FAKE": [f":green[{cm[0][0]}]", f":red[{cm[1][0]}]"],
-            "Predicted REAL": [f":red[{cm[0][1]}]", f":green[{cm[1][1]}]"],
-        }
-    ).set_index("Actual \\ Predicted")
-    st.table(
-        cm_df,
-        border="horizontal",
-        width="content",
-        alt="Confusion matrix showing true and false predictions on the ISOT test set",
-    )
+# Row 2: Confidence histogram + Confidence trend
+row2_left, row2_right = st.columns(2)
+with row2_left:
+    with st.container(border=True):
+        st.subheader("Confidence score distribution", anchor=False)
+        if stats["total"] > 0:
+            bins_df = pd.DataFrame(stats["conf_bins"])
+            st.echarts_chart(
+                {
+                    "tooltip": {"trigger": "axis"},
+                    "dataset": {"source": bins_df},
+                    "xAxis": {"type": "category"},
+                    "yAxis": {"type": "value", "minInterval": 1},
+                    "series": [
+                        {
+                            "type": "bar",
+                            "name": "Articles",
+                            "encode": {"x": "bucket", "y": "count"},
+                            "itemStyle": {"color": "#1D4ED8"},
+                        }
+                    ],
+                },
+                height=270,
+                alt="Distribution of prediction confidence scores across percentage buckets",
+            )
+        else:
+            st.info(
+                "Confidence score distribution will appear once articles are checked.",
+                icon=":material/info:",
+            )
+
+with row2_right:
+    with st.container(border=True):
+        st.subheader("Recent confidence trend", anchor=False)
+        if stats["recent_trend"]:
+            trend_df = pd.DataFrame(stats["recent_trend"])
+            st.echarts_chart(
+                {
+                    "tooltip": {"trigger": "axis"},
+                    "dataset": {"source": trend_df},
+                    "xAxis": {"type": "category"},
+                    "yAxis": {"type": "value", "min": 40, "max": 100},
+                    "series": [
+                        {
+                            "type": "line",
+                            "name": "Confidence %",
+                            "smooth": True,
+                            "areaStyle": {"opacity": 0.16},
+                            "encode": {
+                                "x": "check",
+                                "y": "conf",
+                                "tooltip": ["label", "conf"],
+                            },
+                            "itemStyle": {"color": "#7C3AED"},
+                        }
+                    ],
+                },
+                height=270,
+                alt="Confidence percentage across the most recent analyzed articles",
+            )
+        else:
+            st.info(
+                "Confidence trend across recent checks will appear after analyzing articles.",
+                icon=":material/info:",
+            )
+
+# Row 3: Global model feature weights + Test-set confusion matrix & F1 breakdown
+row3_left, row3_right = st.columns(2)
+with row3_left:
+    with st.container(border=True):
+        st.subheader("Top global model keywords (FAKE vs REAL)", anchor=False)
+        st.caption(
+            "Strongest positive (REAL) and negative (FAKE) Logistic Regression weights in model.pkl."
+        )
+        terms_df = pd.DataFrame(get_top_model_terms(bundle, n=8))
+        fake_terms = terms_df[terms_df["class"] == "FAKE"].copy()
+        real_terms = terms_df[terms_df["class"] == "REAL"].copy()
+        combined_df = pd.concat([fake_terms, real_terms], ignore_index=True)
+        combined_df["fake_w"] = combined_df.apply(
+            lambda r: r["weight"] if r["weight"] < 0 else None, axis=1
+        )
+        combined_df["real_w"] = combined_df.apply(
+            lambda r: r["weight"] if r["weight"] > 0 else None, axis=1
+        )
+        st.echarts_chart(
+            {
+                "legend": {},
+                "tooltip": {"trigger": "axis"},
+                "grid": {"left": 105, "right": 24, "top": 32, "bottom": 24},
+                "dataset": {"source": combined_df[["term", "fake_w", "real_w"]]},
+                "xAxis": {"type": "value"},
+                "yAxis": {"type": "category"},
+                "series": [
+                    {
+                        "type": "bar",
+                        "name": "Pushes FAKE",
+                        "stack": "weights",
+                        "encode": {"x": "fake_w", "y": "term"},
+                        "itemStyle": {"color": "#DC2626"},
+                    },
+                    {
+                        "type": "bar",
+                        "name": "Pushes REAL",
+                        "stack": "weights",
+                        "encode": {"x": "real_w", "y": "term"},
+                        "itemStyle": {"color": "#059669"},
+                    },
+                ],
+            },
+            height=410,
+            alt="Top 16 global terms with the strongest fake-news and real-news classifier weights",
+        )
+
+with row3_right:
+    with st.container(border=True):
+        st.subheader(
+            f"Test-set confusion matrix ({dataset_name} · {test_total} articles)",
+            anchor=False,
+        )
+        st.caption(f"FAKE F1: {f1_fake}% · REAL F1: {f1_real}%")
+        heat_data = [
+            [0, 1, int(cm[0][0])],
+            [1, 1, int(cm[0][1])],
+            [0, 0, int(cm[1][0])],
+            [1, 0, int(cm[1][1])],
+        ]
+        st.echarts_chart(
+            {
+                "tooltip": {"position": "top"},
+                "grid": {"left": 95, "right": 24, "top": 20, "bottom": 45},
+                "xAxis": {
+                    "type": "category",
+                    "data": ["Pred FAKE", "Pred REAL"],
+                    "splitArea": {"show": True},
+                },
+                "yAxis": {
+                    "type": "category",
+                    "data": ["Actual REAL", "Actual FAKE"],
+                    "splitArea": {"show": True},
+                },
+                "visualMap": {
+                    "min": 0,
+                    "max": int(max(cm[0][0], cm[0][1], cm[1][0], cm[1][1])),
+                    "show": False,
+                    "inRange": {"color": ["#FEE2E2", "#BBF7D0", "#16A34A"]},
+                },
+                "series": [
+                    {
+                        "type": "heatmap",
+                        "data": heat_data,
+                        "label": {"show": True, "fontSize": 15, "fontWeight": "bold"},
+                    }
+                ],
+            },
+            height=210,
+            alt="Confusion matrix heatmap showing correct and misclassified ISOT test articles",
+        )
+
+        metrics_df = pd.DataFrame(compute_confusion_metrics(cm))
+        st.echarts_chart(
+            {
+                "legend": {},
+                "tooltip": {"trigger": "axis"},
+                "grid": {"left": 55, "right": 16, "top": 30, "bottom": 24},
+                "dataset": {"source": metrics_df},
+                "xAxis": {"type": "category"},
+                "yAxis": {"type": "value", "min": 90, "max": 100},
+                "series": [
+                    {
+                        "type": "bar",
+                        "name": "Precision %",
+                        "encode": {"x": "class", "y": "precision"},
+                        "itemStyle": {"color": "#1D4ED8"},
+                    },
+                    {
+                        "type": "bar",
+                        "name": "Recall %",
+                        "encode": {"x": "class", "y": "recall"},
+                        "itemStyle": {"color": "#059669"},
+                    },
+                    {
+                        "type": "bar",
+                        "name": "F1 %",
+                        "encode": {"x": "class", "y": "f1"},
+                        "itemStyle": {"color": "#7C3AED"},
+                    },
+                ],
+            },
+            height=190,
+            alt="Precision, recall, and F1 scores for FAKE and REAL classes on the test set",
+        )
