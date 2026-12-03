@@ -1,6 +1,0 @@
-.venv/
-data/
-__pycache__/
-*.py[cod]
-history.db
-.git/

@@ -1,20 +1,23 @@
 # Fake News Detection System (TruthLens AI)
 
-Python + NLP (Sublinear TF-IDF + Logistic Regression) + Flask
+Python + NLP (Sublinear TF-IDF + Logistic Regression) + Streamlit
 
-## Run Locally
-    pip install -r requirements.txt
-    python app.py        # open http://127.0.0.1:5000
+## Run the Streamlit App
+```powershell
+pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
 
-## Retrain the Model (optional)
-Download the ISOT "Fake and Real News Dataset" (`Fake.csv` and `True.csv`) into `data/`, or add the supplied `news.csv.xlsx` Excel export, then:
-    pip install -r requirements-train.txt
-    python train.py      # trains and saves models/model.pkl
+## Train / Retrain the Model
+Place the ISOT dataset (`Fake.csv` and `True.csv`) inside `data/`, then run:
+```powershell
+python train.py
+```
+This trains the classifier and saves `models/model.pkl`.
 
-## Deploy on Vercel
-- `vercel.json` routes traffic to `app.py` (`app` WSGI object).
-- When `VERCEL` is set, SQLite writes to `/tmp/history.db` (ephemeral across cold starts).
-- `requirements.txt` contains runtime-only packages (`flask`, `scikit-learn`, `joblib`).
-
-## Pages
-`/` Analyze | `/dashboard` Charts + metrics | `/history` Search & filter | `/export` CSV | `POST /api/predict` JSON API
+## Project Structure
+- `streamlit_app.py` — Streamlit multipage entrypoint
+- `app_pages/` — `analyze.py`, `dashboard.py`, `history.py`
+- `core.py` & `st_helpers.py` — Inference, word attribution, and SQLite history helpers
+- `train.py` & `utils.py` — Model training and text preprocessing
+- `models/model.pkl` — Trained TF-IDF + Logistic Regression bundle
